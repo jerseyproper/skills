@@ -16,9 +16,9 @@ Ask things like:
 - `references/fix.md` has schema, meta, robots.txt, llms.txt templates and a developer handoff spec.
 - `references/write.md` has the answer block pattern and page templates.
 - `references/track.md` has the AI visibility prompt set, scoring and CSV log.
-- `scripts/audit.py` runs a live SEO/GEO/AEO audit of a URL and prints a scored report (Markdown or JSON). Python 3, no installs.
+- `scripts/audit.py` runs a live SEO/GEO/AEO audit of a URL and prints a scored report (Markdown, JSON or HTML). Python 3, no installs.
 - `scripts/page_signals.py` pulls raw on-page signals from a URL or saved HTML. Python 3, no installs.
-- `assets/report-template.html` is the branded audit report.
+- `assets/report-template.html` is the branded audit report template that `audit.py --format html` renders.
 - `prompts/chatgpt-and-claude-web.md` is a copy-paste version for ChatGPT and Claude in the browser.
 
 ## Run the audit script
@@ -26,6 +26,7 @@ Ask things like:
 ```bash
 python3 scripts/audit.py https://example.com --format markdown
 python3 scripts/audit.py https://example.com --format json --output audit.json
+python3 scripts/audit.py https://example.com --format html --out report.html
 python3 scripts/audit.py --file saved_page.html --url https://example.com --robots saved_robots.txt
 ```
 

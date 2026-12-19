@@ -3,154 +3,416 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{BUSINESS_NAME}} Search Visibility Report | Proper Search</title>
+<meta name="generator" content="Proper Search by Jersey Proper">
+<title>{{PAGE_TITLE}}</title>
 <!--
-  Proper Search report template by Jersey Proper (jerseyproper.com).
-  Replace every {{SLOT}}. Duplicate .finding, .move and .comp rows as needed.
-  Status classes: pass, partial, fail, skip.
-  Score ring: set --score on .ring to the number (0 to 100).
+  Proper Search audit report template by Jersey Proper (https://jerseyproper.com).
+  Editorial dossier layout: everything sits on the #F5F2E8 paper, structured by hairline rules.
+
+  This file is the single source of truth for the report design.
+  scripts/audit.py --format html reads it and fills every {{TOKEN}}.
+  Tokens are HTML-escaped by the script; block tokens ({{FINDINGS}}, {{CRAWLER_GROUPS}},
+  {{SIGNAL_ROWS}}, {{CHECK_GROUPS}}, {{UNVERIFIED_ITEMS}}, {{NOTES_BLOCK}}, {{KPI_ITEMS}},
+  {{PILLAR_ROWS}}, {{PRIORITY_FILTERS}}, {{PILLAR_FILTERS}}) are pre-rendered HTML
+  fragments built by scripts/audit.py.
+
+  Without a shell, an assistant can fill the same tokens by hand, starting from the
+  audit JSON (scripts/audit.py --format json). Keep the inline CSS and the small
+  filter script so the report stays self-contained. No external fonts or network requests.
+
+  Finding rows: <article class="finding" data-priority="p0|p1|p2" data-pillar="technical|aeo|geo">
+  Priority labels used by the script: P0 Critical, P1 Important, P2 Polish.
 -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Righteous&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --green: #0f5132; --green-2: #1a7a4c; --gold: #d4a72c; --gold-soft: #f6ecd0;
-    --black: #0d0d0d; --ink: #1c1c1c; --muted: #5f6368; --line: #e4e0d6; --paper: #fbfaf6;
-    --pass: #1a7a4c; --partial: #b7860b; --fail: #b3261e; --skip: #8a8a8a;
+    --paper: #F5F2E8;
+    --rule: #D8D1C3;
+    --ink: #0A100D;
+    --muted: #525B55;
+    --green: #1E3F2F;
+    --gold: #C4A24D;
+    --p0: #9E2A2B;
+    --p1: #8A5E0E;
+    --p2: #2D5A43;
+    --serif: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, 'Times New Roman', serif;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, system-ui, sans-serif;
+    --mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
   }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 Inter, system-ui, sans-serif; }
-  .wrap { max-width: 920px; margin: 0 auto; padding: 0 24px; }
-  header { background: var(--black); color: #fff; padding: 28px 0 36px; }
-  .wordmark { font-family: Righteous, sans-serif; font-size: 22px; color: var(--gold); letter-spacing: .5px; }
-  .wordmark::after { content: "_"; animation: blink 1s steps(1) infinite; margin-left: 2px; }
-  @keyframes blink { 50% { opacity: 0; } }
-  @media print { .wordmark::after { animation: none; } }
-  h1, h2, h3 { font-family: Righteous, sans-serif; font-weight: 400; line-height: 1.2; }
-  header h1 { font-size: 40px; margin: 28px 0 6px; }
-  header p { color: #cfcfcf; margin: 0; }
-  section { padding: 36px 0; border-bottom: 1px solid var(--line); }
-  h2 { font-size: 28px; color: var(--green); margin: 0 0 16px; }
-  .profile { display: grid; grid-template-columns: 160px 1fr; gap: 6px 16px; }
-  .profile dt { color: var(--muted); font-weight: 600; }
-  .profile dd { margin: 0; }
-  .scores { display: grid; grid-template-columns: 1.3fr repeat(3, 1fr); gap: 16px; align-items: stretch; }
-  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
-  .card.main { background: var(--green); color: #fff; border: 0; }
-  .ring { --score: 0; width: 120px; height: 120px; border-radius: 50%; display: grid; place-items: center;
-    background: conic-gradient(var(--gold) calc(var(--score) * 1%), rgba(255,255,255,.18) 0); margin-bottom: 12px; }
-  .ring span { width: 92px; height: 92px; border-radius: 50%; background: var(--green); display: grid; place-items: center;
-    font-family: Righteous, sans-serif; font-size: 34px; }
-  .grade { font-family: Righteous, sans-serif; font-size: 22px; color: var(--gold); }
-  .num { font-family: Righteous, sans-serif; font-size: 40px; color: var(--green); }
-  .label { text-transform: uppercase; letter-spacing: 1px; font-size: 12px; font-weight: 700; color: var(--muted); }
-  .card.main .label { color: #d8e6dd; }
-  .move { display: grid; grid-template-columns: 40px 1fr auto; gap: 14px; padding: 16px 0; border-top: 1px solid var(--line); }
-  .move:first-of-type { border-top: 0; }
-  .rank { font-family: Righteous, sans-serif; font-size: 26px; color: var(--gold); }
-  .effort { font-size: 12px; font-weight: 700; background: var(--gold-soft); color: #7a5c06; border-radius: 99px; padding: 4px 10px; height: fit-content; white-space: nowrap; }
-  .finding { background: #fff; border: 1px solid var(--line); border-left: 5px solid var(--skip); border-radius: 10px; padding: 14px 16px; margin: 10px 0; }
-  .finding.pass { border-left-color: var(--pass); } .finding.partial { border-left-color: var(--partial); }
-  .finding.fail { border-left-color: var(--fail); } .finding.skip { border-left-color: var(--skip); }
-  .finding h3 { font-family: Inter, sans-serif; font-weight: 700; font-size: 16px; margin: 0 0 6px; }
-  .tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; margin-left: 8px; }
-  .pass .tag { color: var(--pass); } .partial .tag { color: var(--partial); } .fail .tag { color: var(--fail); } .skip .tag { color: var(--skip); }
-  .finding p { margin: 4px 0; } .finding b { color: var(--muted); font-weight: 600; }
-  code { background: #f1efe8; padding: 1px 5px; border-radius: 4px; font-size: 14px; }
-  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-  th, td { text-align: left; padding: 10px 12px; border-top: 1px solid var(--line); vertical-align: top; }
-  th { background: var(--black); color: #fff; font-weight: 600; border-top: 0; }
-  .next { background: var(--gold-soft); border-radius: 14px; padding: 22px; font-size: 18px; }
-  footer { padding: 28px 0 48px; color: var(--muted); font-size: 14px; }
-  footer a { color: var(--green); }
-  @media (max-width: 720px) { .scores { grid-template-columns: 1fr 1fr; } .card.main { grid-column: 1 / -1; } .profile { grid-template-columns: 1fr; } }
+  * { box-sizing: border-box; border-radius: 0; box-shadow: none; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.55 var(--sans); font-variant-numeric: tabular-nums; }
+  a { color: var(--green); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  code { font-family: var(--mono); font-size: .88em; overflow-wrap: anywhere; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 32px; }
+  .micro { font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+
+  /* Masthead */
+  header.mast { border-top: 3px solid var(--ink); }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0 12px; border-bottom: 1px solid var(--ink); }
+  .wordmark { font-family: var(--serif); font-size: 16px; letter-spacing: .26em; text-transform: uppercase; color: var(--ink); }
+  .topbar-right { display: flex; align-items: center; gap: 20px; }
+  .topbar .micro { color: var(--ink); }
+  .btn { white-space: nowrap; font: 500 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink); background: transparent; border: 1px solid var(--ink); padding: 8px 12px; cursor: pointer; }
+  .btn:hover { background: var(--ink); color: var(--paper); }
+  .btn:focus-visible, .tab:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .title-block { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; padding: 40px 0 32px; }
+  .url .t { font-family: var(--mono); }
+  .kicker { margin: 0 0 10px; }
+  h1 { font-family: var(--serif); font-weight: 400; font-size: 60px; line-height: 1; letter-spacing: -.015em; margin: 0 0 14px; overflow-wrap: anywhere; }
+  .url { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin: 0; overflow-wrap: anywhere; }
+  .title-meta { text-align: right; }
+  .title-meta div { margin-top: 4px; }
+
+  /* Score lockup */
+  .score { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+  .score-main { padding: 28px 40px 30px 0; }
+  .lockup { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; margin: 6px 0 18px; }
+  .score-num { font-family: var(--serif); font-size: 88px; line-height: .85; letter-spacing: -.03em; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
+  .score-den { font-family: var(--serif); font-size: 24px; color: var(--muted); }
+  .grade { font-family: var(--sans); font-size: 13px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: var(--green); padding-left: 18px; border-left: 1px solid var(--rule); align-self: center; }
+  .grade.grade-patchy, .grade.grade-invisible { color: var(--p1); }
+  .grade.grade-invisible { color: var(--p0); }
+  .summary { margin: 0; max-width: 46ch; font-family: var(--serif); font-size: 18px; line-height: 1.45; }
+  .ledger { border-left: 1px solid var(--rule); padding: 28px 0 30px 40px; display: flex; flex-direction: column; justify-content: center; }
+  .ledger-head, .pillar { display: grid; grid-template-columns: minmax(0, 1fr) 44px 120px; gap: 16px; align-items: center; }
+  .ledger-head { padding-bottom: 8px; border-bottom: 1px solid var(--ink); }
+  .ledger-head span { font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .ledger-head .r, .pillar .num { text-align: right; }
+  .pillar { padding: 13px 0; border-bottom: 1px solid var(--rule); }
+  .pillar:last-child { border-bottom: 0; padding-bottom: 0; }
+  .pillar-name { font-size: 14.5px; }
+  .pillar-name small { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: 4px; }
+  .pillar .num { font-family: var(--serif); font-size: 24px; line-height: 1; }
+  .bar { height: 2px; background: var(--rule); }
+  .bar i { display: block; height: 2px; background: var(--green); }
+  .bar.geo i { background: var(--gold); }
+
+  /* Metadata strip */
+  .meta-strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-bottom: 1px solid var(--rule); }
+  .meta-strip .m { padding: 14px 18px 16px; border-left: 1px solid var(--rule); min-width: 0; }
+  .meta-strip .m:first-child { border-left: 0; padding-left: 0; }
+  .m .k { font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .m .v { font-family: var(--serif); font-size: 24px; line-height: 1.15; margin-top: 6px; white-space: nowrap; }
+  .m .v small { font-family: var(--mono); font-size: 11.5px; color: var(--muted); letter-spacing: .04em; }
+  .m .v .sl { color: var(--rule); padding: 0 3px; font-family: var(--sans); }
+  .m .v .c0 { color: var(--p0); } .m .v .c1 { color: var(--p1); } .m .v .c2 { color: var(--p2); }
+  .m .s { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+  /* Sections */
+  section { margin-top: 56px; }
+  .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--ink); padding-bottom: 10px; }
+  .no { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-right: 14px; letter-spacing: .08em; }
+  h2 { font-family: var(--serif); font-weight: 400; font-size: 30px; line-height: 1.1; margin: 0; display: inline; }
+  .sec-head .count { font-family: var(--mono); font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .sec-note { color: var(--muted); font-size: 14px; margin: 12px 0 0; max-width: 70ch; }
+
+  /* Filter tabs */
+  .filters { display: none; flex-wrap: wrap; gap: 8px 36px; align-items: flex-end; border-bottom: 1px solid var(--rule); }
+  .js .filters { display: flex; }
+  .filter-group { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 20px; }
+  .filter-group .lbl { font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); padding: 14px 0 11px; }
+  .tab { font: 500 13.5px/1 var(--sans); color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: 14px 0 9px; margin-bottom: -1px; cursor: pointer; }
+  .tab .n { font-family: var(--mono); font-size: 11.5px; margin-left: 2px; }
+  .tab:hover { color: var(--ink); }
+  .tab[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+
+  /* Findings ledger */
+  .finding { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 24px; padding: 22px 0 24px; border-bottom: 1px solid var(--rule); }
+  .finding[hidden] { display: none; }
+  .f-side { display: flex; flex-direction: column; gap: 4px; padding-top: 3px; }
+  .f-side .idx { font-family: var(--serif); font-size: 22px; line-height: 1; color: var(--ink); }
+  .f-side .prio { font-family: var(--mono); font-size: 12px; font-weight: 600; letter-spacing: .08em; margin-top: 6px; color: var(--p2); }
+  .f-side .prio.p0 { color: var(--p0); } .f-side .prio.p1 { color: var(--p1); }
+  .f-side .pil, .f-side .st { font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .f-main h3 { margin: 0 0 10px; font-family: var(--serif); font-weight: 400; font-size: 22px; line-height: 1.25; }
+  .f-main p { margin: 0 0 6px; font-size: 14.5px; line-height: 1.55; }
+  .f-main .k { font-family: var(--mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-right: 8px; }
+  .f-main .ev { color: var(--ink); }
+  .f-main .why { color: var(--muted); }
+  .f-main .fix { color: var(--ink); }
+  .f-main .fix .k { color: var(--green); }
+  .empty { padding: 28px 0; border-bottom: 1px solid var(--rule); color: var(--muted); font-family: var(--serif); font-size: 18px; }
+  .empty[hidden] { display: none; }
+
+  /* Crawlers */
+  .crawler-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; margin-top: 8px; }
+  .cgroup { padding-top: 22px; }
+  .cgroup h3 { margin: 0; font-size: 14.5px; font-weight: 600; display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  .cgroup h3 span { font-family: var(--mono); font-size: 11.5px; color: var(--muted); font-weight: 400; white-space: nowrap; }
+  .cgroup .desc { margin: 2px 0 8px; font-size: 12.5px; color: var(--muted); }
+  .crows { border-top: 1px solid var(--ink); }
+  .crow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+  .crow .bot { font-family: var(--mono); font-size: 13px; }
+  .crow .bot small { font-family: var(--sans); font-size: 12px; color: var(--muted); margin-left: 8px; }
+  .st-txt { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+  .st-txt.allowed { color: var(--green); }
+  .st-txt.blocked { color: var(--p0); font-weight: 600; }
+  .st-txt.partial { color: var(--p1); }
+  .st-txt.unknown { color: var(--muted); }
+  @media (min-width: 861px) {
+    .crawler-groups .cgroup.training { grid-column: 2; grid-row: 2; }
+  }
+
+  /* Signals */
+  .signals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; margin: 0; }
+  .sig { display: grid; grid-template-columns: 140px minmax(0, 1fr) 64px; gap: 14px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--rule); }
+  .sig:nth-child(-n+2) { border-top: 1px solid var(--ink); }
+  .sig dt { font-weight: 600; font-size: 13.5px; margin: 0; }
+  .sig dd { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .sig .st-txt { text-align: right; }
+  .st-txt.pass { color: var(--green); }
+  .st-txt.fail { color: var(--p0); font-weight: 600; }
+  .st-txt.info, .st-txt.skipped { color: var(--muted); }
+
+  /* All checks */
+  details.checks { border-bottom: 1px solid var(--rule); }
+  details.checks > summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--ink); padding-bottom: 10px; }
+  details.checks > summary::-webkit-details-marker { display: none; }
+  details.checks > summary::after { content: "Show"; font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  details.checks[open] > summary::after { content: "Hide"; }
+  details.checks > summary h2 { font-size: 30px; }
+  .check-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 40px; padding-top: 18px; }
+  .check-col h3 { margin: 0 0 6px; font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+  .check-row { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--rule); font-size: 13px; align-items: baseline; }
+
+  /* Notes */
+  .notes { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 12px 0; margin: 24px 0 0; font-size: 14px; }
+  .notes strong { font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; font-weight: 500; }
+  .notes ul, .unverified ul { margin: 6px 0 0; padding-left: 18px; }
+  .notes li, .unverified li { margin: 4px 0; }
+  .unverified { color: var(--muted); font-size: 14px; }
+  .unverified .sec-head { border-bottom-color: var(--rule); }
+  .unverified h2 { font-size: 24px; color: var(--ink); }
+
+  /* CTA and footer */
+  .cta { margin-top: 64px; border-top: 3px solid var(--ink); border-bottom: 1px solid var(--ink); padding: 26px 0 28px; display: flex; justify-content: space-between; align-items: baseline; gap: 24px; }
+  .cta h2 { display: block; font-size: 28px; }
+  .cta p { margin: 8px 0 0; color: var(--muted); font-size: 14.5px; max-width: 60ch; }
+  .cta .lnk { font-family: var(--mono); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; color: var(--green); }
+  footer { padding: 18px 0 48px; color: var(--muted); font-size: 12.5px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  footer .mark { font-family: var(--serif); letter-spacing: .18em; text-transform: uppercase; color: var(--ink); }
+
+  @media (max-width: 860px) {
+    .score { grid-template-columns: 1fr; }
+    .score-main { padding-right: 0; }
+    .ledger { border-left: 0; border-top: 1px solid var(--rule); padding-left: 0; }
+    .meta-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .meta-strip .m:nth-child(4) { border-left: 0; padding-left: 0; }
+    .meta-strip .m:nth-child(n+4) { border-top: 1px solid var(--rule); }
+    .signals, .crawler-groups, .check-groups { grid-template-columns: 1fr; }
+    .sig:nth-child(2) { border-top: 0; }
+    .title-block { grid-template-columns: 1fr; }
+    .title-meta { text-align: left; }
+  }
+  @media (max-width: 720px) {
+    .filters { flex-direction: column; align-items: stretch; gap: 0; }
+    .filter-group { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .filter-group .lbl, .tab { white-space: nowrap; }
+    .topbar-right { flex-wrap: wrap; justify-content: flex-end; }
+  }
+  @media (max-width: 560px) {
+    .wrap { padding: 0 18px; }
+    h1 { font-size: 40px; }
+    .score-num { font-size: 68px; }
+    .topbar { flex-wrap: wrap; }
+    .meta-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .meta-strip .m { border-left: 0; padding-left: 0; border-top: 1px solid var(--rule); }
+    .meta-strip .m:nth-child(-n+2) { border-top: 0; }
+    .meta-strip .m:nth-child(even) { border-left: 1px solid var(--rule); padding-left: 16px; }
+    .finding { grid-template-columns: 1fr; gap: 8px; }
+    .f-side { flex-direction: row; gap: 12px; align-items: baseline; }
+    .sig { grid-template-columns: minmax(0, 1fr) auto; }
+    .sig dd { grid-column: 1 / -1; }
+    .ledger-head, .pillar { grid-template-columns: minmax(0, 1fr) 40px 72px; }
+    .cta { flex-direction: column; align-items: flex-start; }
+  }
+
+  @media print {
+    @page { margin: 14mm 12mm; }
+    :root { --paper: #FFFFFF; }
+    body { background: #fff; font-size: 12px; }
+    .wrap { max-width: none; padding: 0; }
+    .no-print, .filters { display: none !important; }
+    h1 { font-size: 42px; }
+    .score-num { font-size: 72px; }
+    section { margin-top: 32px; }
+    .finding, .crow, .sig, .check-row, .pillar { break-inside: avoid; }
+    .cgroup h3, .cgroup .desc { break-after: avoid; }
+    h2, .sec-head, h3 { break-after: avoid; }
+    .score { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+    .ledger { border-left: 1px solid var(--rule); border-top: 0; padding-left: 28px; }
+    .score-main { padding-right: 28px; }
+    .meta-strip { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .meta-strip .m { border-top: 0 !important; }
+    .signals, .crawler-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sig:nth-child(2) { border-top: 1px solid var(--ink); }
+    .check-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .crawler-groups .cgroup.training { grid-column: 2; grid-row: 2; }
+    details.checks > summary::after { content: ""; }
+    a { color: inherit; text-decoration: none; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
 </style>
 </head>
 <body>
-<header>
+<header class="mast">
   <div class="wrap">
-    <div class="wordmark">Proper Search</div>
-    <h1>{{BUSINESS_NAME}}</h1>
-    <p>Search and AI visibility report · {{SITE_URL}} · {{AUDIT_TYPE}} audit · {{DATE}}</p>
+    <div class="topbar">
+      <span class="wordmark">Jersey Proper</span>
+      <div class="topbar-right">
+        <span class="micro">Proper Search Audit &middot; {{DATE_SHORT}}</span>
+        <button class="btn no-print" type="button" onclick="window.print()">Print / PDF</button>
+      </div>
+    </div>
+    <div class="title-block">
+      <div>
+        <p class="kicker micro">SEO, AEO &amp; GEO visibility report</p>
+        <h1>{{DOMAIN}}</h1>
+        <p class="url">{{URL_LINE}}</p>
+      </div>
+      <div class="title-meta micro">
+        <div>Audited {{TIME}}</div>
+      </div>
+    </div>
   </div>
 </header>
 
 <main class="wrap">
-  <section>
-    <h2>Business profile</h2>
-    <dl class="profile">
-      <dt>What it sells</dt><dd>{{OFFER}}</dd>
-      <dt>Who it serves</dt><dd>{{AUDIENCE}}</dd>
-      <dt>Where</dt><dd>{{SERVICE_AREA}}</dd>
-      <dt>Competitors</dt><dd>{{COMPETITORS}}</dd>
+  {{NOTES_BLOCK}}
+
+  <div class="score">
+    <div class="score-main">
+      <div class="micro">Proper Score</div>
+      <div class="lockup" aria-label="Proper Score {{SCORE}} out of 100, {{GRADE}}">
+        <span class="score-num">{{SCORE}}</span>
+        <span class="score-den">/ 100</span>
+        <span class="grade grade-{{GRADE_CLASS}}">{{GRADE}}</span>
+      </div>
+      <p class="summary">{{SUMMARY}}</p>
+    </div>
+    <div class="ledger">
+      <div class="ledger-head"><span>Pillar</span><span class="r">Score</span><span></span></div>
+      {{PILLAR_ROWS}}
+    </div>
+  </div>
+
+  <div class="meta-strip">
+    {{KPI_ITEMS}}
+  </div>
+
+  <section id="findings">
+    <div class="sec-head">
+      <div><span class="no">01</span><h2>Findings</h2></div>
+      <span class="count" id="finding-count">{{FINDING_COUNT_LABEL}}</span>
+    </div>
+    <div class="filters" aria-label="Filter findings">
+      <div class="filter-group" data-filter="priority">
+        <span class="lbl">Priority</span>
+        {{PRIORITY_FILTERS}}
+      </div>
+      <div class="filter-group" data-filter="pillar">
+        <span class="lbl">Pillar</span>
+        {{PILLAR_FILTERS}}
+      </div>
+    </div>
+    <div class="findings" id="finding-list">
+      {{FINDINGS}}
+    </div>
+    <div class="empty" id="filter-empty" hidden>No findings match these filters.</div>
+  </section>
+
+  <section id="crawlers">
+    <div class="sec-head">
+      <div><span class="no">02</span><h2>AI crawler access</h2></div>
+      <span class="count">{{CRAWLER_COUNT_LABEL}}</span>
+    </div>
+    <p class="sec-note">How <code>robots.txt</code> treats each search and AI crawler for this page. Blocking AI training crawlers is the owner's choice and is not scored.</p>
+    <div class="crawler-groups">
+      {{CRAWLER_GROUPS}}
+    </div>
+  </section>
+
+  <section id="signals">
+    <div class="sec-head">
+      <div><span class="no">03</span><h2>Technical &amp; content signals</h2></div>
+      <span class="count">{{SIGNAL_COUNT_LABEL}}</span>
+    </div>
+    <dl class="signals">
+      {{SIGNAL_ROWS}}
     </dl>
   </section>
 
-  <section>
-    <h2>Scorecard</h2>
-    <div class="scores">
-      <div class="card main">
-        <div class="ring" style="--score: {{PROPER_SCORE}}"><span>{{PROPER_SCORE}}</span></div>
-        <div class="label">Proper Score</div>
-        <div class="grade">{{GRADE}}</div>
+  <section id="checks">
+    <details class="checks" open>
+      <summary><span><span class="no">04</span><h2>All {{CHECK_TOTAL}} checks, by pillar</h2></span></summary>
+      <div class="check-groups">
+        {{CHECK_GROUPS}}
       </div>
-      <div class="card"><div class="label">SEO</div><div class="num">{{SEO_SCORE}}</div><p>{{SEO_REASON}}</p></div>
-      <div class="card"><div class="label">AEO</div><div class="num">{{AEO_SCORE}}</div><p>{{AEO_REASON}}</p></div>
-      <div class="card"><div class="label">GEO</div><div class="num">{{GEO_SCORE}}</div><p>{{GEO_REASON}}</p></div>
+    </details>
+  </section>
+
+  <section id="unverified" class="unverified">
+    <div class="sec-head">
+      <div><span class="no">05</span><h2>Not verified by this audit</h2></div>
     </div>
+    <ul>
+      {{UNVERIFIED_ITEMS}}
+    </ul>
   </section>
 
-  <section>
-    <h2>Top 5 moves</h2>
-    <div class="move">
-      <div class="rank">1</div>
-      <div><strong>{{MOVE_TITLE}}</strong><p>{{MOVE_DETAIL}}</p></div>
-      <div class="effort">{{EFFORT}}</div>
+  <div class="cta">
+    <div>
+      <h2>Want help fixing what's here?</h2>
+      <p>Reach out at jerseyproper.com. We design, build and tune sites to be found in search and cited by AI assistants.</p>
     </div>
-    <!-- repeat .move for 2 to 5 -->
-  </section>
-
-  <section>
-    <h2>SEO findings</h2>
-    <div class="finding fail">
-      <h3>{{CHECK_NAME}}<span class="tag">{{STATUS}}</span></h3>
-      <p><b>Evidence.</b> {{EVIDENCE}}</p>
-      <p><b>Why it matters.</b> {{WHY}}</p>
-      <p><b>Fix.</b> {{FIX}}</p>
-    </div>
-  </section>
-
-  <section>
-    <h2>AEO findings</h2>
-    <!-- .finding rows -->
-  </section>
-
-  <section>
-    <h2>GEO findings</h2>
-    <!-- .finding rows -->
-  </section>
-
-  <section>
-    <h2>Competitor snapshot</h2>
-    <table>
-      <tr><th>Competitor</th><th>Where they win</th><th>Where they are weak</th></tr>
-      <tr class="comp"><td>{{COMPETITOR}}</td><td>{{THEY_WIN}}</td><td>{{THEY_LOSE}}</td></tr>
-    </table>
-  </section>
-
-  <section>
-    <h2>Not verified</h2>
-    <p>{{UNVERIFIED}}</p>
-  </section>
-
-  <section>
-    <div class="next"><strong>Next step.</strong> {{NEXT_STEP}}</div>
-  </section>
+    <a class="lnk" href="https://jerseyproper.com/contact">Talk to Jersey Proper &rarr;</a>
+  </div>
 </main>
 
-<footer class="wrap">
-  Made with Proper Search by <a href="https://jerseyproper.com">Jersey Proper</a>, a creative studio built in New Jersey.
-  Scores reflect what was observed on {{DATE}}. Search and AI systems change often and publish no guarantees.
-</footer>
+<div class="wrap">
+  <footer>
+    <span>Generated with <span class="mark">Proper Search</span> by Jersey Proper &middot; Open-source SEO, AEO &amp; GEO audit skill</span>
+    <span><a href="https://jerseyproper.com">jerseyproper.com</a> &middot; <a href="https://github.com/jerseyproper/skills">github.com/jerseyproper/skills</a></span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  root.className += (root.className ? " " : "") + "js";
+  var state = { priority: "all", pillar: "all" };
+  var items = Array.prototype.slice.call(document.querySelectorAll("#finding-list .finding"));
+  var empty = document.getElementById("filter-empty");
+  var count = document.getElementById("finding-count");
+  var total = items.length;
+  function apply() {
+    var shown = 0;
+    items.forEach(function (el) {
+      var ok = (state.priority === "all" || el.getAttribute("data-priority") === state.priority) &&
+               (state.pillar === "all" || el.getAttribute("data-pillar") === state.pillar);
+      el.hidden = !ok;
+      if (ok) shown++;
+    });
+    if (empty) empty.hidden = !(total > 0 && shown === 0);
+    if (count) count.textContent = shown === total ? total + (total === 1 ? " finding" : " findings") : shown + " of " + total + " findings";
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".filter-group"), function (group) {
+    var key = group.getAttribute("data-filter");
+    group.addEventListener("click", function (ev) {
+      var btn = ev.target.closest ? ev.target.closest(".tab") : null;
+      if (!btn) return;
+      state[key] = btn.getAttribute("data-value");
+      Array.prototype.forEach.call(group.querySelectorAll(".tab"), function (b) {
+        b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+      });
+      apply();
+    });
+  });
+  window.addEventListener("beforeprint", function () {
+    Array.prototype.forEach.call(document.querySelectorAll("details.checks"), function (d) { d.open = true; });
+  });
+})();
+</script>
+<script type="application/json" id="audit-data">{{AUDIT_JSON}}</script>
 </body>
 </html>

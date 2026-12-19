@@ -28,3 +28,8 @@ jobs:
           python skills/propersearch/scripts/audit.py https://example.com --format markdown
           python skills/propersearch/scripts/audit.py https://example.com --format json | python -m json.tool > /dev/null
           python skills/propersearch/scripts/page_signals.py https://example.com | python -m json.tool > /dev/null
+      - name: Render an offline HTML report
+        run: |
+          printf '%s\n' '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Example</title><meta name="description" content="A short example page for the audit smoke test."></head><body><h1>Example</h1><p>Example page used by the audit smoke test.</p></body></html>' > /tmp/page.html
+          python skills/propersearch/scripts/audit.py --file /tmp/page.html --url https://example.com --format html --out /tmp/test-report.html
+          python -c "from pathlib import Path; html = Path('/tmp/test-report.html').read_text(encoding='utf-8'); assert html.strip(), 'empty html report'; assert (chr(123) * 2) not in html, 'unfilled template placeholder'"
