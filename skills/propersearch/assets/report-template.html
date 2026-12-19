@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{BUSINESS_NAME}} Search Visibility Report | Proper Search</title>
+<!--
+  Proper Search report template by Jersey Proper (jerseyproper.com).
+  Replace every {{SLOT}}. Duplicate .finding, .move and .comp rows as needed.
+  Status classes: pass, partial, fail, skip.
+  Score ring: set --score on .ring to the number (0 to 100).
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Righteous&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --green: #0f5132; --green-2: #1a7a4c; --gold: #d4a72c; --gold-soft: #f6ecd0;
+    --black: #0d0d0d; --ink: #1c1c1c; --muted: #5f6368; --line: #e4e0d6; --paper: #fbfaf6;
+    --pass: #1a7a4c; --partial: #b7860b; --fail: #b3261e; --skip: #8a8a8a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 Inter, system-ui, sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 0 24px; }
+  header { background: var(--black); color: #fff; padding: 28px 0 36px; }
+  .wordmark { font-family: Righteous, sans-serif; font-size: 22px; color: var(--gold); letter-spacing: .5px; }
+  .wordmark::after { content: "_"; animation: blink 1s steps(1) infinite; margin-left: 2px; }
+  @keyframes blink { 50% { opacity: 0; } }
+  @media print { .wordmark::after { animation: none; } }
+  h1, h2, h3 { font-family: Righteous, sans-serif; font-weight: 400; line-height: 1.2; }
+  header h1 { font-size: 40px; margin: 28px 0 6px; }
+  header p { color: #cfcfcf; margin: 0; }
+  section { padding: 36px 0; border-bottom: 1px solid var(--line); }
+  h2 { font-size: 28px; color: var(--green); margin: 0 0 16px; }
+  .profile { display: grid; grid-template-columns: 160px 1fr; gap: 6px 16px; }
+  .profile dt { color: var(--muted); font-weight: 600; }
+  .profile dd { margin: 0; }
+  .scores { display: grid; grid-template-columns: 1.3fr repeat(3, 1fr); gap: 16px; align-items: stretch; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card.main { background: var(--green); color: #fff; border: 0; }
+  .ring { --score: 0; width: 120px; height: 120px; border-radius: 50%; display: grid; place-items: center;
+    background: conic-gradient(var(--gold) calc(var(--score) * 1%), rgba(255,255,255,.18) 0); margin-bottom: 12px; }
+  .ring span { width: 92px; height: 92px; border-radius: 50%; background: var(--green); display: grid; place-items: center;
+    font-family: Righteous, sans-serif; font-size: 34px; }
+  .grade { font-family: Righteous, sans-serif; font-size: 22px; color: var(--gold); }
+  .num { font-family: Righteous, sans-serif; font-size: 40px; color: var(--green); }
+  .label { text-transform: uppercase; letter-spacing: 1px; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .card.main .label { color: #d8e6dd; }
+  .move { display: grid; grid-template-columns: 40px 1fr auto; gap: 14px; padding: 16px 0; border-top: 1px solid var(--line); }
+  .move:first-of-type { border-top: 0; }
+  .rank { font-family: Righteous, sans-serif; font-size: 26px; color: var(--gold); }
+  .effort { font-size: 12px; font-weight: 700; background: var(--gold-soft); color: #7a5c06; border-radius: 99px; padding: 4px 10px; height: fit-content; white-space: nowrap; }
+  .finding { background: #fff; border: 1px solid var(--line); border-left: 5px solid var(--skip); border-radius: 10px; padding: 14px 16px; margin: 10px 0; }
+  .finding.pass { border-left-color: var(--pass); } .finding.partial { border-left-color: var(--partial); }
+  .finding.fail { border-left-color: var(--fail); } .finding.skip { border-left-color: var(--skip); }
+  .finding h3 { font-family: Inter, sans-serif; font-weight: 700; font-size: 16px; margin: 0 0 6px; }
+  .tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; margin-left: 8px; }
+  .pass .tag { color: var(--pass); } .partial .tag { color: var(--partial); } .fail .tag { color: var(--fail); } .skip .tag { color: var(--skip); }
+  .finding p { margin: 4px 0; } .finding b { color: var(--muted); font-weight: 600; }
+  code { background: #f1efe8; padding: 1px 5px; border-radius: 4px; font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 12px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--black); color: #fff; font-weight: 600; border-top: 0; }
+  .next { background: var(--gold-soft); border-radius: 14px; padding: 22px; font-size: 18px; }
+  footer { padding: 28px 0 48px; color: var(--muted); font-size: 14px; }
+  footer a { color: var(--green); }
+  @media (max-width: 720px) { .scores { grid-template-columns: 1fr 1fr; } .card.main { grid-column: 1 / -1; } .profile { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="wordmark">Proper Search</div>
+    <h1>{{BUSINESS_NAME}}</h1>
+    <p>Search and AI visibility report · {{SITE_URL}} · {{AUDIT_TYPE}} audit · {{DATE}}</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <h2>Business profile</h2>
+    <dl class="profile">
+      <dt>What it sells</dt><dd>{{OFFER}}</dd>
+      <dt>Who it serves</dt><dd>{{AUDIENCE}}</dd>
+      <dt>Where</dt><dd>{{SERVICE_AREA}}</dd>
+      <dt>Competitors</dt><dd>{{COMPETITORS}}</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>Scorecard</h2>
+    <div class="scores">
+      <div class="card main">
+        <div class="ring" style="--score: {{PROPER_SCORE}}"><span>{{PROPER_SCORE}}</span></div>
+        <div class="label">Proper Score</div>
+        <div class="grade">{{GRADE}}</div>
+      </div>
+      <div class="card"><div class="label">SEO</div><div class="num">{{SEO_SCORE}}</div><p>{{SEO_REASON}}</p></div>
+      <div class="card"><div class="label">AEO</div><div class="num">{{AEO_SCORE}}</div><p>{{AEO_REASON}}</p></div>
+      <div class="card"><div class="label">GEO</div><div class="num">{{GEO_SCORE}}</div><p>{{GEO_REASON}}</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Top 5 moves</h2>
+    <div class="move">
+      <div class="rank">1</div>
+      <div><strong>{{MOVE_TITLE}}</strong><p>{{MOVE_DETAIL}}</p></div>
+      <div class="effort">{{EFFORT}}</div>
+    </div>
+    <!-- repeat .move for 2 to 5 -->
+  </section>
+
+  <section>
+    <h2>SEO findings</h2>
+    <div class="finding fail">
+      <h3>{{CHECK_NAME}}<span class="tag">{{STATUS}}</span></h3>
+      <p><b>Evidence.</b> {{EVIDENCE}}</p>
+      <p><b>Why it matters.</b> {{WHY}}</p>
+      <p><b>Fix.</b> {{FIX}}</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>AEO findings</h2>
+    <!-- .finding rows -->
+  </section>
+
+  <section>
+    <h2>GEO findings</h2>
+    <!-- .finding rows -->
+  </section>
+
+  <section>
+    <h2>Competitor snapshot</h2>
+    <table>
+      <tr><th>Competitor</th><th>Where they win</th><th>Where they are weak</th></tr>
+      <tr class="comp"><td>{{COMPETITOR}}</td><td>{{THEY_WIN}}</td><td>{{THEY_LOSE}}</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Not verified</h2>
+    <p>{{UNVERIFIED}}</p>
+  </section>
+
+  <section>
+    <div class="next"><strong>Next step.</strong> {{NEXT_STEP}}</div>
+  </section>
+</main>
+
+<footer class="wrap">
+  Made with Proper Search by <a href="https://jerseyproper.com">Jersey Proper</a>, a creative studio built in New Jersey.
+  Scores reflect what was observed on {{DATE}}. Search and AI systems change often and publish no guarantees.
+</footer>
+</body>
+</html>
