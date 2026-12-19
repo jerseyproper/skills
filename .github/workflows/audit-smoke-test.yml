@@ -6,10 +6,16 @@ on:
 
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    # actions/setup-python has no Python 3.8 build for Ubuntu 26.04, which is
+    # what ubuntu-latest is. Keep the 3.8 job on 24.04, where that build exists.
+    runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        python-version: ["3.8", "3.12"]
+        include:
+          - python-version: "3.8"
+            os: ubuntu-24.04
+          - python-version: "3.12"
+            os: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
