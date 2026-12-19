@@ -74,7 +74,7 @@ Structure:
 6. **What we could not verify.** Every skipped or unconfirmed check.
 7. **Next step offer.** Usually Fix mode on the top 5.
 
-For a Full audit, or on request, fill `assets/report-template.html`. Keep findings in the same order as the Markdown version.
+For a Full audit, or on request, generate the HTML report with `python3 scripts/audit.py <homepage> --format html --out report.html` instead of hand-coding HTML. The script renders `assets/report-template.html` with the score ring, pillar scores, filterable findings, AI crawler matrix and signals checklist. Findings stay in the same priority order as the Markdown version. If no shell is available, copy `assets/report-template.html` and fill its `{{TOKENS}}` by hand.
 
 ## Scoring discipline
 

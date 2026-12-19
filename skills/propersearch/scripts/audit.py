@@ -7,6 +7,7 @@ Usage:
   python3 audit.py https://example.com
   python3 audit.py example.com --format json
   python3 audit.py https://example.com --format markdown --output report.md
+  python3 audit.py https://example.com --format html --out report.html
   python3 audit.py --file saved_page.html --url https://example.com --robots robots.txt
 
 Live mode fetches the page, /robots.txt, sitemaps, /llms.txt and /llms-full.txt,
@@ -16,7 +17,9 @@ Exit codes: 0 audit completed, 2 the page could not be fetched or read.
 import argparse
 import datetime as _dt
 import gzip
+import html
 import json
+import os
 import re
 import socket
 import ssl
@@ -1461,12 +1464,438 @@ def render_markdown(r):
     return "\n".join(out)
 
 
+# --------------------------------------------------------------------------- HTML report
+
+PRIORITY_WORDS = {"P0": "Critical", "P1": "Important", "P2": "Polish"}
+PRIORITY_INFO = {
+    "P0": ("p0", "P0 Critical"),
+    "P1": ("p1", "P1 Important"),
+    "P2": ("p2", "P2 Polish"),
+}
+PILLAR_SHORT = {"technical": "Technical SEO", "aeo": "AEO", "geo": "GEO"}
+CATEGORY_TO_PILLAR = {"Technical SEO": "technical", "AEO (Answer Engine Optimization)": "aeo",
+                      "GEO (Generative Engine Optimization)": "geo"}
+GRADE_CLASS = {"Proper": "proper", "Solid": "solid", "Patchy": "patchy", "Invisible": "invisible", "Unscored": "unscored"}
+BOT_GROUPS = [
+    ("search", "Search engines", "Classic search results and AI Overviews"),
+    ("ai-search", "AI search crawlers", "Fetch pages so assistants can cite them"),
+    ("ai-user", "AI user fetchers", "Open a page when a person asks an assistant"),
+    ("ai-training", "AI training crawlers", "Collect data for model training (owner's choice)"),
+]
+BACKTICK = chr(96)
+
+FALLBACK_TEMPLATE = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>{{PAGE_TITLE}}</title>
+<style>body{font-family:Georgia,serif;background:#F5F2E8;color:#0A100D;max-width:900px;margin:40px auto;padding:0 20px}</style>
+</head><body><h1>{{DOMAIN}}</h1><p>Proper Score {{SCORE}} / 100 ({{GRADE}})</p>{{PILLAR_ROWS}}{{FINDINGS}}
+<p>Generated with Proper Search by <a href="https://jerseyproper.com">Jersey Proper</a>.</p>
+<script type="application/json" id="audit-data">{{AUDIT_JSON}}</script></body></html>
+"""
+
+
+def _load_report_template():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "report-template.html")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read()
+    except (IOError, OSError):
+        return FALLBACK_TEMPLATE
+
+
+def _e(value):
+    if value is None:
+        return ""
+    return html.escape(str(value), quote=True)
+
+
+def _inline(value):
+    """Escape text and turn backtick spans into <code>."""
+    text = _e(value)
+    pattern = BACKTICK + "([^" + BACKTICK + "]+)" + BACKTICK
+    return re.sub(pattern, r"<code>\1</code>", text)
+
+
+def _report_date(iso):
+    try:
+        dt = _dt.datetime.strptime(iso.replace("Z", ""), "%Y-%m-%dT%H:%M:%S")
+        return dt.strftime("%B ") + str(dt.day) + dt.strftime(", %Y"), dt.strftime("%H:%M UTC")
+    except (ValueError, AttributeError):
+        return _e(iso), ""
+
+
+def _report_date_short(iso):
+    try:
+        dt = _dt.datetime.strptime(iso.replace("Z", ""), "%Y-%m-%dT%H:%M:%S")
+        return (dt.strftime("%b ") + str(dt.day) + dt.strftime(", %Y")).upper()
+    except (ValueError, AttributeError):
+        return _e(iso)
+
+
+def _check_map(r):
+    return dict((c["id"], c) for c in r.get("checks", []))
+
+
+def _pillar_rows(r):
+    cats = r["scores"]["categories"]
+    names = {"technical": "Technical SEO", "aeo": "Answer Engine", "geo": "Generative Engine"}
+    rows = []
+    for key in ("technical", "aeo", "geo"):
+        c = cats[key]
+        score = c["score"]
+        width = 0 if score is None else max(0, min(100, score))
+        rows.append(
+            '<div class="pillar"><div class="pillar-name">%s <small>&middot; %d%%</small></div>'
+            '<div class="num">%s</div><div class="bar %s"><i style="width:%d%%"></i></div></div>'
+            % (_e(names[key]), int(round(c["weight"] * 100)), "n/a" if score is None else score, key, width))
+    return "\n      ".join(rows)
+
+
+def _priority_counts(r):
+    counts = {"P0": 0, "P1": 0, "P2": 0}
+    for f in r["findings"]:
+        counts[f["priority"]] = counts.get(f["priority"], 0) + 1
+    return counts
+
+
+def _kpi_items(r):
+    checks = r.get("checks", [])
+    scored = [c for c in checks if c["status"] != "skipped"]
+    passed = len([c for c in scored if c["status"] == "pass"])
+    skipped = len(checks) - len(scored)
+    counts = _priority_counts(r)
+    bots = r["site_files"]["ai_crawler_access"]
+    allowed = len([b for b in bots if b["access"] == "allowed"])
+    unknown = bool(bots) and all(b["access"] == "unknown" for b in bots)
+    sd = r["structured_data"]
+    types = sd["types"]
+    llms = r["site_files"]["llms_txt"]
+    llms_label = {"present": "Present", "missing": "Missing", "skipped": "Not checked"}.get(llms, str(llms).capitalize())
+
+    def item(k, v, s=""):
+        return '<div class="m"><div class="k">%s</div><div class="v">%s</div>%s</div>' % (k, v, '<div class="s">%s</div>' % s if s else "")
+
+    findings_v = '<span class="c0">%d</span><span class="sl">/</span><span class="c1">%d</span><span class="sl">/</span><span class="c2">%d</span>' % (counts["P0"], counts["P1"], counts["P2"])
+    items = [
+        item("Checks passed", '%d<small> / %d</small>' % (passed, len(checks)), "%d skipped" % skipped if skipped else ""),
+        item("Findings", findings_v, '<small>P0 / P1 / P2</small>'),
+        item("Crawlers allowed", 'n/a' if unknown else '%d<small> / %d</small>' % (allowed, len(bots)), "robots.txt not checked" if unknown else ""),
+        item("Schema", '%d<small> type%s</small>' % (len(types), "" if len(types) == 1 else "s")),
+        item("llms.txt", '<span style="font-size:20px">%s</span>' % _e(llms_label)),
+        item("Words", "{:,}".format(r["page"]["word_count"])),
+    ]
+    return "\n    ".join(items)
+
+
+def _plural(n, one, many=None):
+    return "%d %s" % (n, one if n == 1 else (many or one + "s"))
+
+
+def _summary(r):
+    s = r["scores"]
+    host = _host(r["final_url"])
+    cats = s["categories"]
+    findings = r["findings"]
+    counts = _priority_counts(r)
+    checks = r.get("checks", [])
+    skipped = len([c for c in checks if c["status"] == "skipped"])
+    score = s["overall"]
+    if score is None:
+        return _e("%s could not be scored." % host)
+
+    pillars = [(k, cats[k]["score"]) for k in ("technical", "aeo", "geo") if cats[k]["score"] is not None]
+    names = {"technical": "Technical SEO", "aeo": "Answer Engine", "geo": "Generative Engine"}
+    urgent = counts["P0"] + counts["P1"]
+    polish = len(findings) - urgent
+    n_checks = len(checks)
+
+    def urgent_phrase():
+        bits = []
+        if counts["P0"]:
+            bits.append(_plural(counts["P0"], "critical issue"))
+        if counts["P1"]:
+            bits.append(_plural(counts["P1"], "important issue"))
+        return " and ".join(bits)
+
+    first = "%s scores %d/100 across %s." % (host, score, _plural(n_checks, "check"))
+    sentences = [first]
+
+    if not findings:
+        if skipped:
+            sentences.append("%s passed; %s could not be checked." % (_plural(n_checks - skipped, "check"), _plural(skipped, "check")), )
+        else:
+            sentences.append("All %d checks passed." % n_checks)
+        return _e(" ".join(sentences))
+
+    lowest = min(v for _, v in pillars) if pillars else None
+    highest = max(v for _, v in pillars) if pillars else None
+
+    if score >= 90 and lowest is not None and lowest >= 90:
+        if lowest >= 95:
+            sentences.append("All three pillars are %d or higher." % 95 if lowest > 95 else "All three pillars are at 95 or higher.")
+        else:
+            sentences.append("All three pillars are %d or higher." % (int(lowest // 5) * 5))
+        if urgent:
+            sentences.append("Start with the %s." % urgent_phrase())
+        elif polish:
+            sentences.append("Only %s remain%s." % (_plural(polish, "minor polish item"), "s" if polish == 1 else ""))
+        return _e(" ".join(sentences))
+
+    lagging = []
+    if pillars:
+        weak = [(k, v) for k, v in pillars if v < 85 or highest - v >= 10]
+        if len(weak) == len(pillars) and len(pillars) > 1:
+            by_score = sorted(weak, key=lambda kv: kv[1])
+            # Every pillar is soft: only single out one if it trails the others clearly.
+            weak = [by_score[0]] if by_score[1][1] - by_score[0][1] >= 10 else []
+            if not weak and lowest < 85:
+                sentences.append("All three pillars need work.")
+        lagging = [names[k] for k, v in sorted(weak, key=lambda kv: kv[1])]
+    if lagging:
+        if len(lagging) == 1:
+            sentences.append("%s is where it loses the most ground." % lagging[0])
+        else:
+            sentences.append("%s and %s are where it loses the most ground." % (", ".join(lagging[:-1]), lagging[-1]))
+    if urgent:
+        sentences.append("Fix the %s first%s." % (urgent_phrase(), "; the other %s can follow" % _plural(polish, "item") if polish else ""))
+    elif polish:
+        sentences.append("Nothing urgent: %s to tidy up." % _plural(polish, "smaller item"))
+    return _e(" ".join(sentences))
+
+
+def _why_lookup(r):
+    out = {}
+    for c in r.get("checks", []):
+        if c.get("why"):
+            out[c["id"]] = c["why"]
+    return out
+
+
+def _findings_html(r):
+    findings = r["findings"]
+    if not findings:
+        return '<div class="empty">No failing or partial checks on this page.</div>'
+    why = _why_lookup(r)
+    rows = []
+    for i, f in enumerate(findings, 1):
+        pkey = PRIORITY_INFO.get(f["priority"], ("p2", ""))[0]
+        pillar = CATEGORY_TO_PILLAR.get(f["category"], "technical")
+        status = "Partial" if f["status"] == "partial" else "Fail"
+        body = ['<p class="ev"><span class="k">Evidence</span>%s</p>' % _inline(f["evidence"])]
+        if why.get(f["check"]):
+            body.append('<p class="why"><span class="k">Why it matters</span>%s</p>' % _inline(why[f["check"]]))
+        if f.get("fix"):
+            body.append('<p class="fix"><span class="k">Fix</span>%s</p>' % _inline(f["fix"]))
+        rows.append(
+            '<article class="finding" data-priority="%s" data-pillar="%s">'
+            '<div class="f-side"><span class="idx">%02d</span><span class="prio %s">%s &middot; %s</span>'
+            '<span class="pil">%s</span><span class="st">%s</span></div>'
+            '<div class="f-main"><h3>%s</h3>%s</div></article>'
+            % (pkey, pillar, i, pkey, _e(f["priority"]), _e(PRIORITY_WORDS.get(f["priority"], "")),
+               _e(PILLAR_SHORT[pillar]), status, _e(f["issue"]), "".join(body)))
+    return "\n      ".join(rows)
+
+
+def _filter_buttons(r):
+    counts = _priority_counts(r)
+    prios = ['<button class="tab" type="button" data-value="all" aria-pressed="true">All <span class="n">(%d)</span></button>' % len(r["findings"])]
+    for p in ("P0", "P1", "P2"):
+        key, label = PRIORITY_INFO[p]
+        prios.append('<button class="tab" type="button" data-value="%s" aria-pressed="false">%s <span class="n">(%d)</span></button>'
+                     % (key, label, counts[p]))
+    pillars = ['<button class="tab" type="button" data-value="all" aria-pressed="true">All pillars</button>']
+    for key in ("technical", "aeo", "geo"):
+        n = len([f for f in r["findings"] if CATEGORY_TO_PILLAR.get(f["category"]) == key])
+        pillars.append('<button class="tab" type="button" data-value="%s" aria-pressed="false">%s <span class="n">(%d)</span></button>'
+                       % (key, PILLAR_SHORT[key], n))
+    return "\n        ".join(prios), "\n        ".join(pillars)
+
+
+def _crawler_groups(r):
+    bots = r["site_files"]["ai_crawler_access"]
+    groups = []
+    for kind, title, desc in BOT_GROUPS:
+        members = [b for b in bots if b["kind"] == kind]
+        if not members:
+            continue
+        allowed = len([b for b in members if b["access"] == "allowed"])
+        rows = []
+        for b in members:
+            access = b["access"] if b["access"] in ("allowed", "blocked", "partial") else "unknown"
+            label = {"allowed": "Allowed", "blocked": "Blocked", "partial": "Partial", "unknown": "Not checked"}[access]
+            rule = b.get("rule") or ""
+            rows.append('<div class="crow"><div class="bot">%s<small>%s</small></div><span class="st-txt %s" title="%s">%s</span></div>'
+                        % (_e(b["bot"]), _e(b.get("purpose") or ""), access, _e(rule), label))
+        count = "not checked" if all(b["access"] == "unknown" for b in members) else "%d / %d allowed" % (allowed, len(members))
+        groups.append('<div class="cgroup%s"><h3>%s <span>%s</span></h3><p class="desc">%s</p><div class="crows">%s</div></div>'
+                      % (" training" if kind == "ai-training" else "", _e(title), count, _e(desc), "".join(rows)))
+    return "\n      ".join(groups)
+
+
+def _signal_rows(r):
+    pg = r["page"]
+    sf = r["site_files"]
+    sd = r["structured_data"]
+    cm = _check_map(r)
+
+    def st(cid):
+        c = cm.get(cid)
+        return c["status"] if c else "skipped"
+
+    def ev(cid, limit=150):
+        if cid not in cm:
+            return "Not checked"
+        raw = " ".join(str(cm[cid]["evidence"]).split())
+        if cid == "freshness" and "<time" in raw:
+            dates = []
+            for d in re.findall(r"datetime=([^>,\s]+)", raw) + re.findall(r"<time>([^<]*)</time>", raw):
+                d = d[:10]
+                if d not in dates:
+                    dates.append(d)
+            prefix = raw.split("<time", 1)[0].strip()
+            if prefix.startswith("Dates in markup:"):
+                prefix = "Dates in markup:"
+            if dates:
+                raw = (prefix + " " if prefix else "") + ", ".join(dates)
+            # otherwise keep the original wording, with <time> shown as text
+        text = raw
+        if len(text) > limit:
+            text = text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + " ..."
+        return _inline(text)
+
+    def row(label, value, status):
+        names = {"pass": "Pass", "partial": "Partial", "fail": "Fail", "info": "Info", "skipped": "Skipped"}
+        return ('<div class="sig"><dt>%s</dt><dd>%s</dd><span class="st-txt %s">%s</span></div>'
+                % (_e(label), value, status, names.get(status, _e(status))))
+
+    chain = pg["redirect_chain"]
+    rows = []
+    rows.append(row("HTTPS", "Served over HTTPS" if pg["https"] else "Not served over HTTPS", st("https")))
+    rows.append(row("HTTP status", "HTTP %s%s" % (_e(pg["status"]), "" if not chain else ", after %d redirect%s" % (len(chain), "" if len(chain) == 1 else "s")), st("http_status")))
+    rows.append(row("Indexability", ev("meta_robots"), st("meta_robots")))
+    rows.append(row("Canonical", "<code>%s</code>" % _e(pg["canonical"]) if pg["canonical"] else "No canonical tag found", st("canonical")))
+    if pg["title"]:
+        rows.append(row("Title tag", "&ldquo;%s&rdquo; (%d characters)" % (_e(pg["title"]), pg["title_length"]), st("title")))
+    else:
+        rows.append(row("Title tag", "Missing", st("title")))
+    rows.append(row("Meta description", "%d characters" % pg["meta_description_length"] if pg["meta_description"] else "Missing", st("meta_description")))
+    h1n = len(pg["h1"])
+    rows.append(row("H1 headings", "%d H1%s%s" % (h1n, "" if h1n == 1 else "s", ": &ldquo;%s&rdquo;" % _e(pg["h1"][0]) if h1n == 1 else ""), st("h1")))
+    rows.append(row("Heading hierarchy", "%d headings, %d question-style" % (len(pg["headings"]), len(pg["question_headings"])), st("heading_order")))
+    rb = sf["robots_txt"]
+    rows.append(row("robots.txt", "Found (HTTP %s)" % _e(rb["status"]) if rb["found"] else ("Not checked" if rb["status"] is None else "Not found (HTTP %s)" % _e(rb["status"])), st("robots_txt")))
+    valid = [x for x in sf["sitemaps"] if x["valid_xml_sitemap"]]
+    if valid:
+        sm = "<code>%s</code>, %d URLs" % (_e(valid[0]["url"]), valid[0]["loc_count"])
+    elif sf["sitemaps"]:
+        sm = "No valid XML sitemap found"
+    else:
+        sm = "Not checked"
+    rows.append(row("XML sitemap", sm, st("sitemap")))
+    llms = sf["llms_txt"]
+    rows.append(row("llms.txt", {"present": "Present", "missing": "Not found", "skipped": "Not checked"}.get(llms, _e(llms)), st("llms_txt")))
+    types = sd["types"]
+    if types:
+        shown = ", ".join(_e(t) for t in types[:8]) + (" +%d more" % (len(types) - 8) if len(types) > 8 else "")
+        ld = "%d type%s: %s" % (len(types), "" if len(types) == 1 else "s", shown)
+    else:
+        ld = "No JSON-LD found"
+    if sd["errors"]:
+        ld += " (%d parse error%s)" % (len(sd["errors"]), "" if len(sd["errors"]) == 1 else "s")
+    rows.append(row("Structured data", ld, st("jsonld_valid")))
+    rows.append(row("Mobile viewport", "Present" if pg["viewport"] else "Missing", st("viewport")))
+    rows.append(row("Image alt text", "%d image%s, %d missing alt" % (pg["images"], "" if pg["images"] == 1 else "s", pg["images_missing_alt"]), st("image_alt")))
+    rows.append(row("Visible words", "{:,}".format(pg["word_count"]), st("content_depth")))
+    rows.append(row("Lists and tables", "%d lists, %d tables" % (pg["lists"], pg["tables"]), st("lists_tables")))
+    rows.append(row("FAQ content", ev("faq"), st("faq")))
+    rows.append(row("Direct answer up top", ev("direct_answer"), st("direct_answer")))
+    rows.append(row("Freshness signals", ev("freshness"), st("freshness")))
+    rows.append(row("Authorship signals", ev("authorship"), st("authorship")))
+    rows.append(row("Outbound citations", ev("citations"), st("citations")))
+    if len(rows) % 2 == 1:
+        rows.append('<div class="sig" aria-hidden="true"></div>')
+    return "\n      ".join(rows)
+
+
+def _check_groups(r):
+    cols = []
+    for key in ("technical", "aeo", "geo"):
+        rows = []
+        for c in r["checks"]:
+            if c["category"] == key:
+                rows.append('<div class="check-row"><span>%s</span><span class="st-txt %s">%s</span></div>'
+                            % (_e(c["title"]), c["status"], _e(c["status"].capitalize())))
+        cols.append('<div class="check-col"><h3>%s</h3>%s</div>' % (_e(PILLAR_SHORT[key]), "".join(rows)))
+    return "\n        ".join(cols)
+
+
+def _report_template_body(tpl):
+    """Drop the source note at the top of the template.
+
+    That comment documents token names for hand edits, including a generic
+    {{TOKEN}} example that is not a real placeholder. It is not part of the
+    report, and filling the real tokens inside it would duplicate the body.
+    """
+    return re.sub(r"\s*<!--.*?-->", "", tpl, count=1, flags=re.DOTALL)
+
+
+def render_html(r):
+    tpl = _report_template_body(_load_report_template())
+    if "error" in r:
+        msg = "Could not audit %s: %s" % (r.get("url") or "", r["error"])
+        return ("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Proper Search audit failed</title></head>"
+                "<body style=\"font-family:Georgia,serif;background:#F5F2E8;color:#0A100D;padding:40px\"><h1>Audit failed</h1><p>%s</p></body></html>\n"
+                % _e(msg))
+    s = r["scores"]
+    score = s["overall"]
+    date, tm = _report_date(r["audited_at"])
+    host = _host(r["final_url"])
+    url_line = _e(r["final_url"])
+    if r["url"] and r["url"] != r["final_url"]:
+        url_line = "%s &nbsp;&larr;&nbsp; redirected from %s" % (_e(r["final_url"]), _e(r["url"]))
+    notes = list(r.get("notes") or [])
+    notes_block = ""
+    if notes:
+        notes_block = '<div class="notes"><strong>Notes</strong><ul>%s</ul></div>' % "".join("<li>%s</li>" % _inline(n) for n in notes)
+    bots = r["site_files"]["ai_crawler_access"]
+    allowed = len([b for b in bots if b["access"] == "allowed"])
+    prio_filters, pillar_filters = _filter_buttons(r)
+    n = len(r["findings"])
+    values = {
+        "PAGE_TITLE": _e("%s Proper Search Audit | Jersey Proper" % host),
+        "DOMAIN": _e(host),
+        "URL_LINE": url_line,
+        "DATE": date,
+        "DATE_SHORT": _report_date_short(r["audited_at"]),
+        "TIME": tm,
+        "SCORE": "n/a" if score is None else str(score),
+        "GRADE": _e(s["grade"]),
+        "GRADE_CLASS": GRADE_CLASS.get(s["grade"], "unscored"),
+        "SUMMARY": _summary(r),
+        "PILLAR_ROWS": _pillar_rows(r),
+        "KPI_ITEMS": _kpi_items(r),
+        "NOTES_BLOCK": notes_block,
+        "FINDINGS": _findings_html(r),
+        "FINDING_COUNT_LABEL": "%d finding%s" % (n, "" if n == 1 else "s"),
+        "PRIORITY_FILTERS": prio_filters,
+        "PILLAR_FILTERS": pillar_filters,
+        "CRAWLER_GROUPS": _crawler_groups(r),
+        "CRAWLER_COUNT_LABEL": "%d of %d allowed" % (allowed, len(bots)),
+        "SIGNAL_ROWS": _signal_rows(r),
+        "SIGNAL_COUNT_LABEL": "measured on this page",
+        "CHECK_GROUPS": _check_groups(r),
+        "CHECK_TOTAL": str(len(r["checks"])),
+        "UNVERIFIED_ITEMS": "\n      ".join("<li>%s</li>" % _inline(u) for u in r.get("unverified") or []),
+        "AUDIT_JSON": json.dumps(r, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"),
+    }
+    return re.sub(r"\{\{([A-Z_]+)\}\}", lambda m: values.get(m.group(1), m.group(0)), tpl)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="SEO / GEO / AEO audit of a web page (free skill by Jersey Proper, https://jerseyproper.com).",
                                  formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     ap.add_argument("url", nargs="?", help="page URL to audit")
-    ap.add_argument("--format", choices=["markdown", "json"], default="markdown", help="output format (default: markdown)")
-    ap.add_argument("--output", "-o", help="write output to this file instead of stdout")
+    ap.add_argument("--format", choices=["markdown", "json", "html"], default="markdown", help="output format (default: markdown)")
+    ap.add_argument("--output", "--out", "-o", dest="output", help="write output to this file instead of stdout")
     ap.add_argument("--timeout", type=float, default=15.0, help="per-request timeout in seconds (default 15)")
     ap.add_argument("--file", help="audit saved HTML instead of fetching (offline mode)")
     ap.add_argument("--url", dest="url_opt", help="page URL for resolving links when using --file")
@@ -1483,12 +1912,19 @@ def main(argv=None):
     if "error" in result:
         if a.format == "json":
             text = json.dumps(result, indent=2)
+        elif a.format == "html":
+            text = render_html(result)
         else:
             text = render_markdown(result)
         sys.stderr.write("Audit failed: %s\n" % result["error"])
         print(text)
         return 2
-    text = json.dumps(result, indent=2, ensure_ascii=False) if a.format == "json" else render_markdown(result)
+    if a.format == "json":
+        text = json.dumps(result, indent=2, ensure_ascii=False)
+    elif a.format == "html":
+        text = render_html(result)
+    else:
+        text = render_markdown(result)
     if a.output:
         with open(a.output, "w", encoding="utf-8") as f:
             f.write(text + ("" if text.endswith("\n") else "\n"))
