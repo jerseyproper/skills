@@ -57,7 +57,7 @@ If you use the `skills` CLI: `npx skills add jerseyproper/skills`.
 
 ### Claude.ai
 
-1. Download `propersearch.zip` from the Releases page, or zip the `skills/propersearch` folder so the ZIP contains `propersearch/SKILL.md`.
+1. Download [propersearch.zip](https://jerseyproper.com/claude-skills/propersearch.zip), or zip the `skills/propersearch` folder so the ZIP contains `propersearch/SKILL.md`.
 2. Go to Customize, then Skills. Click +, then Create skill, then Upload a skill, and choose the ZIP.
 3. Type `/propersearch` or ask Claude to audit a site. Skills need code execution turned on to run the audit script.
 
