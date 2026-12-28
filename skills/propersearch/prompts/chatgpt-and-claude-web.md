@@ -112,7 +112,7 @@ Do not fill in results for an engine you did not actually check.
 
 - Evidence over opinion. Quote the actual title, H1, robots rule or schema.
 - Be honest about uncertainty. Do not promise rankings, citations or traffic.
-- Google shows FAQ rich results only for authoritative government and health sites, and no longer shows HowTo rich results. FAQPage and HowTo schema still help machines understand the page.
+- Google stopped showing FAQ rich results for all sites on May 7, 2026, and no longer shows HowTo rich results. FAQPage and HowTo schema still help machines understand the page.
 - Never invent reviews, testimonials, credentials, statistics or client names. Mark gaps as [CONFIRM: ...].
 - Plain writing. Short sentences, no hype, no em dashes.
 

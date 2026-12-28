@@ -766,7 +766,7 @@ def run_audit(url=None, file=None, robots_file=None, timeout=15.0, offline_origi
     googlebot_meta = p.meta_first("googlebot") or ""
     x_robots = headers.get("X-Robots-Tag", "")
     robots_all = " ".join([robots_meta, googlebot_meta, x_robots]).lower()
-    if "noindex" in robots_all or re.search(r"\bnone\b", robots_all):
+    if "noindex" in robots_all or re.search(r"\bnone\b", re.sub(r"max-image-preview\s*:\s*none", "", robots_all)):
         audit.add("meta_robots", T, "Indexability (meta robots / X-Robots-Tag)", "fail", 8,
                   "noindex found: meta robots=\"%s\"%s" % (robots_meta, ", X-Robots-Tag: %s" % x_robots if x_robots else ""),
                   "Remove the noindex directive if this page should appear in search and AI answers.", "P0",
@@ -1001,7 +1001,7 @@ def run_audit(url=None, file=None, robots_file=None, timeout=15.0, offline_origi
         audit.add("faq", A, "FAQ content and markup", "pass", 10, "FAQ/Q&A schema present and question content visible.")
     elif faq_visible or len(q_headings) >= 2:
         audit.add("faq", A, "FAQ content and markup", "partial", 10, "FAQ-style content visible but no FAQPage/QAPage schema.",
-                  "Mark up the visible questions and answers with FAQPage JSON-LD (useful for machine understanding; Google shows FAQ rich results only for authoritative government and health sites).", "P2")
+                  "Mark up the visible questions and answers with FAQPage JSON-LD (useful for machine understanding; Google stopped showing FAQ rich results on May 7, 2026).", "P2")
     elif faq_schema:
         audit.add("faq", A, "FAQ content and markup", "partial", 10, "FAQ schema present but no visible FAQ section detected.",
                   "Make sure schema answers match visible text on the page.", "P2")
@@ -1074,9 +1074,9 @@ def run_audit(url=None, file=None, robots_file=None, timeout=15.0, offline_origi
         audit.add("content_depth", A, "Content depth", "partial", 10, "%d visible words." % word_count,
                   "Expand with specifics: what is offered, who it is for, pricing or process, and common questions.", "P2")
     else:
-        csr_hint = word_count < 80 and page["bytes"] > 20000
+        csr_hint = word_count < 80 and (page["bytes"] > 20000 or bool(re.search(r"<script\b(?![^>]*ld\+json)", html, re.I)))
         audit.add("content_depth", A, "Content depth", "fail", 10,
-                  "%d visible words.%s" % (word_count, " The HTML is large but has little text, so content may be rendered by JavaScript." if csr_hint else ""),
+                  "%d visible words.%s" % (word_count, " The raw HTML has little text, so content may be rendered by JavaScript." if csr_hint else ""),
                   "Make sure core content is in the server-rendered HTML and add enough detail to answer the page's main question." if csr_hint else "Add substantive content that answers the page's main question.", "P1",
                   "Thin pages give answer engines little to quote. Many AI crawlers do not execute JavaScript.")
 
@@ -1302,7 +1302,7 @@ def run_audit(url=None, file=None, robots_file=None, timeout=15.0, offline_origi
     unverified = list(audit.unverified)
     unverified.append("Off-site signals (Google Business Profile, reviews, directories, press, third-party mentions) and live AI answer spot checks are not measured by the script. Review them manually.")
     unverified.append("Core Web Vitals are not measured; response time is a single request from this machine.")
-    if word_count < 80 and page["bytes"] > 20000:
+    if word_count < 80 and (page["bytes"] > 20000 or re.search(r"<script\b(?![^>]*ld\+json)", html, re.I)):
         unverified.append("Little visible text in the raw HTML: the page may render content with JavaScript, which this script does not execute.")
 
     return {

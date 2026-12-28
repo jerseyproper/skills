@@ -241,7 +241,8 @@ def analyze(html, url=None, status=None, final_url=None, headers=None):
         flags.append(f"meta description length {len(desc)} (aim 120 to 160)")
     if len(h1s) != 1:
         flags.append(f"{len(h1s)} H1 tags (aim 1)")
-    if "noindex" in (robots_meta + " " + (x_robots or "")).lower():
+    robots_all = re.sub(r"max-image-preview\s*:\s*none", "", (robots_meta + " " + (x_robots or "")).lower())
+    if re.search(r"\b(noindex|none)\b", robots_all):  # "none" means noindex, nofollow
         flags.append("noindex present")
     if not canon:
         flags.append("no canonical")
@@ -257,6 +258,8 @@ def analyze(html, url=None, status=None, final_url=None, headers=None):
         flags.append(f"{len(missing_alt)} images missing alt")
     if words < 300:
         flags.append(f"thin content ({words} words)")
+    if words < 100 and re.search(r"<script\b(?![^>]*ld\+json)", html, re.I):
+        flags.append("little text in raw HTML; page may be rendered by JavaScript, so confirm content, headings and links in a browser")
 
     return {
         "url": url,

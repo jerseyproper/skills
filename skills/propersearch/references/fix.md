@@ -36,7 +36,7 @@ Pick types by page:
 | Homepage | `Organization` or the most specific `LocalBusiness` subtype, plus `WebSite` |
 | Service page | `Service` with `provider`, `areaServed`, `offers` if prices are public |
 | Location page | `LocalBusiness` subtype with `address`, `geo`, `openingHoursSpecification`, `areaServed` |
-| FAQ section | `FAQPage` (adds machine clarity; Google shows FAQ rich results only for authoritative government and health sites) |
+| FAQ section | `FAQPage` (adds machine clarity; Google stopped showing FAQ rich results for all sites on May 7, 2026) |
 | Blog post | `Article` or `BlogPosting` with `author` as a `Person` that has a `url` |
 | Product | `Product` with `offers`, and `aggregateRating` only if the reviews are real and shown on the page |
 | Any page below the homepage | `BreadcrumbList` |
@@ -103,40 +103,28 @@ The answer text in schema must match what is visible on the page.
 Default recommendation: allow AI search crawlers so the business can be cited, and let the owner decide on training crawlers. Present the choice in one sentence, then give the file.
 
 ```
-# Search engines
+# Search engines, AI search and answer crawlers (needed to be found and cited)
 User-agent: Googlebot
-Allow: /
-
 User-agent: Bingbot
-Allow: /
-
-# AI search and answer crawlers (needed to be cited)
 User-agent: OAI-SearchBot
-Allow: /
-
 User-agent: Claude-SearchBot
-Allow: /
-
 User-agent: PerplexityBot
-Allow: /
+Disallow: /admin/
 
-# AI training crawlers (owner's choice: Allow or Disallow)
+# AI training crawlers (owner's choice: to opt out, use "Disallow: /")
 User-agent: GPTBot
-Allow: /
-
 User-agent: ClaudeBot
-Allow: /
-
 User-agent: Google-Extended
-Allow: /
+Disallow: /admin/
 
+# Everyone else
 User-agent: *
 Disallow: /admin/
 
 Sitemap: https://example.com/sitemap.xml
 ```
 
-Notes to pass along. Google AI Overviews use regular Googlebot, so blocking Google-Extended does not remove a site from AI Overviews. User-triggered fetchers such as ChatGPT-User and Claude-User act on a person's live request and may not follow robots.txt. Crawler names change; check the vendor documentation if the list is more than a few months old. Keep the existing `Disallow` rules that protect private areas.
+Notes to pass along. A crawler that has its own group ignores the `*` group, so repeat every private-path `Disallow` in each group. Anything not disallowed is allowed. robots.txt is a crawl request, not access control: keep private pages behind a login. Google AI Overviews use regular Googlebot, so blocking Google-Extended does not remove a site from AI Overviews. User-triggered fetchers such as ChatGPT-User and Claude-User act on a person's live request and may not follow robots.txt. Crawler names change; check the vendor documentation if the list is more than a few months old. Keep the existing `Disallow` rules that protect private areas.
 
 ### llms.txt (optional)
 
